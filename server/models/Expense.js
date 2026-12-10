@@ -4,12 +4,12 @@ const CATEGORIES = ["Travel", "Food", "Shopping", "Bills", "Entertainment", "Oth
 
 const expenseSchema = new mongoose.Schema(
   {
-    user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
-    title: { type: String, required: true, trim: true },
+    workspace: { type: String, required: true, index: true },
+    title: { type: String, required: true, trim: true, maxlength: 120 },
     amount: { type: Number, required: true, min: 0 },
     category: { type: String, enum: CATEGORIES, default: "Others" },
     categorySource: { type: String, enum: ["manual", "ai"], default: "manual" },
-    notes: { type: String, trim: true, default: "" },
+    notes: { type: String, trim: true, default: "", maxlength: 300 },
     date: { type: Date, default: Date.now },
   },
   { timestamps: true }

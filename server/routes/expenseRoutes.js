@@ -1,10 +1,10 @@
 import express from "express";
 import { getExpenses, addExpense, deleteExpense, getSummary } from "../controllers/expenseController.js";
-import { protect } from "../middleware/authMiddleware.js";
+import { workspace } from "../middleware/workspace.js";
 
 const router = express.Router();
 
-router.use(protect);
+router.use(workspace);
 
 router.get("/", getExpenses);
 router.post("/", addExpense);

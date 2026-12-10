@@ -2,7 +2,7 @@ import Expense from "../models/Expense.js";
 
 export const getExpenses = async (req, res) => {
   try {
-    const expenses = await Expense.find({ user: req.user._id }).sort({ date: -1 });
+    const expenses = await Expense.find({ workspace: req.workspaceId }).sort({ date: -1 });
     res.json(expenses);
   } catch (error) {
     res.status(500).json({ message: "Could not fetch expenses", error: error.message });
@@ -13,17 +13,17 @@ export const addExpense = async (req, res) => {
   try {
     const { title, amount, category, categorySource, notes, date } = req.body;
 
-    if (!title || amount === undefined) {
+    if (!title || amount === undefined || amount === "") {
       return res.status(400).json({ message: "Title and amount are required" });
     }
-    if (Number(amount) < 0) {
-      return res.status(400).json({ message: "Amount cannot be negative" });
+    if (!Number.isFinite(Number(amount)) || Number(amount) < 0) {
+      return res.status(400).json({ message: "Amount must be a non-negative number" });
     }
 
     const expense = await Expense.create({
-      user: req.user._id,
+      workspace: req.workspaceId,
       title,
-      amount,
+      amount: Number(amount),
       category: category || "Others",
       categorySource: categorySource || "manual",
       notes,
@@ -38,11 +38,10 @@ export const addExpense = async (req, res) => {
 
 export const deleteExpense = async (req, res) => {
   try {
-    const expense = await Expense.findOne({ _id: req.params.id, user: req.user._id });
-    if (!expense) {
+    const result = await Expense.deleteOne({ _id: req.params.id, workspace: req.workspaceId });
+    if (result.deletedCount === 0) {
       return res.status(404).json({ message: "Expense not found" });
     }
-    await expense.deleteOne();
     res.json({ message: "Expense deleted", id: req.params.id });
   } catch (error) {
     res.status(500).json({ message: "Could not delete expense", error: error.message });
@@ -51,27 +50,18 @@ export const deleteExpense = async (req, res) => {
 
 export const getSummary = async (req, res) => {
   try {
-    const expenses = await Expense.find({ user: req.user._id });
+    const expenses = await Expense.find({ workspace: req.workspaceId });
 
     const totalAmount = expenses.reduce((sum, e) => sum + e.amount, 0);
-
     const byCategory = {};
-    for (const e of expenses) {
-      byCategory[e.category] = (byCategory[e.category] || 0) + e.amount;
-    }
-
     const byMonth = {};
     for (const e of expenses) {
+      byCategory[e.category] = (byCategory[e.category] || 0) + e.amount;
       const key = new Date(e.date).toISOString().slice(0, 7); // YYYY-MM
       byMonth[key] = (byMonth[key] || 0) + e.amount;
     }
 
-    res.json({
-      totalAmount,
-      totalCount: expenses.length,
-      byCategory,
-      byMonth,
-    });
+    res.json({ totalAmount, totalCount: expenses.length, byCategory, byMonth });
   } catch (error) {
     res.status(500).json({ message: "Could not compute summary", error: error.message });
   }
