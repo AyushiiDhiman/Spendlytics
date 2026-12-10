@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { expenseAPI, aiAPI } from "../services/api";
-
-const CATEGORIES = ["Travel", "Food", "Shopping", "Bills", "Entertainment", "Others"];
+import { expenseAPI, aiAPI, errorMessage } from "../services/api";
+import { CATEGORIES, CATEGORY_META } from "../constants";
+import GlassCard from "./GlassCard";
 
 const ExpenseForm = ({ onAdded }) => {
   const [title, setTitle] = useState("");
@@ -13,7 +13,7 @@ const ExpenseForm = ({ onAdded }) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSuggestCategory = async () => {
+  const suggest = async () => {
     if (!title) return;
     setSuggesting(true);
     try {
@@ -21,22 +21,22 @@ const ExpenseForm = ({ onAdded }) => {
       setCategory(data.category);
       setCategorySource("ai");
     } catch {
-      // silently ignore — manual category selection still works
+      /* manual selection still works */
     } finally {
       setSuggesting(false);
     }
   };
 
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setError("");
-    if (!title || !amount) {
+    if (!title.trim() || amount === "") {
       setError("Title and amount are required.");
       return;
     }
     setSubmitting(true);
     try {
-      await expenseAPI.add({ title, amount: Number(amount), category, categorySource, notes });
+      await expenseAPI.add({ title: title.trim(), amount: Number(amount), category, categorySource, notes });
       setTitle("");
       setAmount("");
       setCategory("Others");
@@ -44,69 +44,61 @@ const ExpenseForm = ({ onAdded }) => {
       setNotes("");
       onAdded();
     } catch (err) {
-      setError(err.response?.data?.message || "Could not add expense.");
+      setError(errorMessage(err, "Could not add expense."));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="card">
-      <h3 style={{ marginBottom: 16 }}>Add an expense</h3>
-      <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <GlassCard>
+      <h3>Add an expense</h3>
+      <form onSubmit={submit} className="form">
+        <label>
+          <span className="field-label">Title</span>
+          <input type="text" placeholder="e.g. Swiggy dinner" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
+        </label>
+        <label>
+          <span className="field-label">Amount (₹)</span>
+          <input type="number" min="0" step="0.01" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </label>
+
         <div>
-          <label className="field-label">Title</label>
-          <input
-            type="text"
-            placeholder="e.g. Swiggy dinner"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </div>
-        <div style={{ display: "flex", gap: 12 }}>
-          <div style={{ flex: 1 }}>
-            <label className="field-label">Amount (₹)</label>
-            <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          </div>
-          <div style={{ flex: 1 }}>
-            <label className="field-label">Category</label>
-            <select
-              value={category}
-              onChange={(e) => {
-                setCategory(e.target.value);
-                setCategorySource("manual");
-              }}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+          <span className="field-label">Category {categorySource === "ai" && <em className="ai-badge">AI suggested</em>}</span>
+          <div className="chips">
+            {CATEGORIES.map((c) => (
+              <button
+                type="button"
+                key={c}
+                className={`chip ${category === c ? "active" : ""}`}
+                style={{ "--chip": CATEGORY_META[c].color }}
+                onClick={() => {
+                  setCategory(c);
+                  setCategorySource("manual");
+                }}
+              >
+                {CATEGORY_META[c].icon} {c}
+              </button>
+            ))}
           </div>
         </div>
-        <div>
-          <label className="field-label">Notes (optional)</label>
-          <input type="text" placeholder="Anything to remember this by" value={notes} onChange={(e) => setNotes(e.target.value)} />
-        </div>
+
+        <label>
+          <span className="field-label">Notes (optional)</span>
+          <input type="text" placeholder="Anything to remember this by" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={300} />
+        </label>
+
         {error && <span className="error-text">{error}</span>}
-        <div style={{ display: "flex", gap: 10 }}>
-          <button className="btn-primary" type="submit" disabled={submitting}>
-            {submitting ? "Adding..." : "Add expense"}
+        <div className="row">
+          <button className="btn btn-primary" type="submit" disabled={submitting}>
+            {submitting ? "Adding…" : "Add expense"}
           </button>
-          <button
-            type="button"
-            className="btn-ghost"
-            style={{ color: "#1c1b18", borderColor: "rgba(28,27,24,0.2)" }}
-            onClick={handleSuggestCategory}
-            disabled={!title || suggesting}
-          >
-            {suggesting ? "Thinking..." : "✨ AI: suggest category"}
+          <button type="button" className="btn btn-glass" onClick={suggest} disabled={!title || suggesting}>
+            {suggesting ? "Thinking…" : "✨ Suggest category"}
           </button>
         </div>
-        {categorySource === "ai" && <span style={{ fontSize: "0.78rem", color: "#7a6a3a" }}>Category suggested by AI — change it anytime above.</span>}
       </form>
-    </div>
+    </GlassCard>
   );
 };
 

@@ -1,8 +1,7 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
-import connectDB from "./config/db.js";
-import authRoutes from "./routes/authRoutes.js";
+import connectDB, { isDbReady } from "./config/db.js";
 import expenseRoutes from "./routes/expenseRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
 
@@ -14,9 +13,16 @@ const app = express();
 app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:5173" }));
 app.use(express.json());
 
-app.get("/api/health", (req, res) => res.json({ status: "ok" }));
+app.get("/api/health", (req, res) => res.json({ status: "ok", db: isDbReady() ? "connected" : "disconnected" }));
 
-app.use("/api/auth", authRoutes);
+// Fail fast with a clear message instead of letting Mongoose buffer for 10s.
+app.use("/api", (req, res, next) => {
+  if (!isDbReady()) {
+    return res.status(503).json({ message: "Database is not connected. Check MONGO_URI and Atlas status." });
+  }
+  next();
+});
+
 app.use("/api/expenses", expenseRoutes);
 app.use("/api/ai", aiRoutes);
 

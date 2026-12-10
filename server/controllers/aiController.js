@@ -103,7 +103,7 @@ const buildRuleBasedInsight = ({ totalAmount, byCategory, byMonth }) => {
 
 export const getInsights = async (req, res) => {
   try {
-    const expenses = await Expense.find({ user: req.user._id });
+    const expenses = await Expense.find({ workspace: req.workspaceId });
 
     if (expenses.length === 0) {
       return res.json({
@@ -144,7 +144,7 @@ export const getInsights = async (req, res) => {
       buildRuleBasedInsight({ totalAmount, byCategory, byMonth });
 
     res.json({ insight, source: "ai" });
-} catch (error) {
+  } catch (error) {
     console.error("AI Insights error:", error.message);
     res.status(500).json({ message: "Could not generate insights", error: error.message });
   }

@@ -1,70 +1,102 @@
-import { useEffect, useState, useCallback } from "react";
-import { expenseAPI } from "../services/api";
-import { useAuth } from "../context/AuthContext";
+import { useEffect, useState, useCallback, useRef } from "react";
+import { expenseAPI, errorMessage } from "../services/api";
+import StatCards from "../components/StatCards";
 import ExpenseForm from "../components/ExpenseForm";
 import ExpenseList from "../components/ExpenseList";
 import ExpenseChart from "../components/ExpenseChart";
 import AIInsights from "../components/AIInsights";
 
 const Dashboard = () => {
-  const { user, logout } = useAuth();
   const [expenses, setExpenses] = useState([]);
   const [summary, setSummary] = useState({ totalAmount: 0, byCategory: {}, byMonth: {} });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [category, setCategory] = useState("All");
+  const [version, setVersion] = useState(0);
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef();
 
   const loadData = useCallback(async () => {
-    const [expensesRes, summaryRes] = await Promise.all([expenseAPI.list(), expenseAPI.summary()]);
-    setExpenses(expensesRes.data);
-    setSummary(summaryRes.data);
+    try {
+      const [expensesRes, summaryRes] = await Promise.all([expenseAPI.list(), expenseAPI.summary()]);
+      setExpenses(expensesRes.data);
+      setSummary(summaryRes.data);
+      setLoadError("");
+      setVersion((v) => v + 1);
+    } catch (err) {
+      setLoadError(errorMessage(err, "Could not load your expenses."));
+    }
   }, []);
 
   useEffect(() => {
-    setLoading(true);
     loadData().finally(() => setLoading(false));
   }, [loadData]);
 
-  const handleDelete = async (id) => {
-    await expenseAPI.remove(id);
-    loadData();
+  const showToast = (t) => {
+    clearTimeout(toastTimer.current);
+    setToast(t);
+    toastTimer.current = setTimeout(() => setToast(null), 6000);
+  };
+
+  const handleAdded = async () => {
+    await loadData();
+    showToast({ text: "Expense added" });
+  };
+
+  const handleDelete = async (expense) => {
+    try {
+      await expenseAPI.remove(expense._id);
+      await loadData();
+      showToast({
+        text: `Deleted “${expense.title}”`,
+        undo: async () => {
+          const { _id, ...rest } = expense;
+          await expenseAPI.add({ title: rest.title, amount: rest.amount, category: rest.category, categorySource: rest.categorySource, notes: rest.notes, date: rest.date });
+          await loadData();
+          showToast({ text: "Restored" });
+        },
+      });
+    } catch (err) {
+      showToast({ text: errorMessage(err, "Could not delete expense.") });
+    }
   };
 
   return (
-    <div className="app-shell">
-      <aside className="ledger">
-        <div className="ledger-brand">
-  Spend<span>lytics</span>
-</div>
-        <div className="ledger-total-block">
-          <div className="ledger-total-label">Total spent</div>
-          <div className="ledger-total-value mono">₹{summary.totalAmount.toFixed(2)}</div>
-        </div>
-        <div style={{ fontSize: "0.82rem", color: "#a9a89d" }}>
-          Signed in as
-          <div style={{ color: "#f1eee3", fontWeight: 500, marginTop: 2 }}>{user?.name || user?.email}</div>
-        </div>
-        <nav className="ledger-nav">
-          <button onClick={logout}>Log out →</button>
-        </nav>
-      </aside>
+    <div className="container">
+      <header className="topbar glass">
+        <div className="brand">Spend<span>lytics</span></div>
+        <span className="muted tagline">Your money, at a glance</span>
+      </header>
 
-      <main className="main-area">
-        <div className="page-header">
-          <h1>Dashboard</h1>
+      {loadError && (
+        <div className="banner">
+          <span>{loadError}</span>
+          <button className="btn btn-glass" onClick={() => { setLoading(true); loadData().finally(() => setLoading(false)); }}>Retry</button>
         </div>
+      )}
 
-        <AIInsights />
+      <StatCards expenses={expenses} summary={summary} />
+      <AIInsights refreshKey={version} />
 
-        <div className="grid-2">
-          <ExpenseForm onAdded={loadData} />
-          <ExpenseChart byCategory={summary.byCategory} byMonth={summary.byMonth} />
+      <div className="grid-2">
+        <ExpenseForm onAdded={handleAdded} />
+        <ExpenseChart byCategory={summary.byCategory} byMonth={summary.byMonth} activeCategory={category} onPickCategory={setCategory} />
+      </div>
+
+      {loading ? (
+        <div className="glass skeleton">Loading your expenses…</div>
+      ) : (
+        <ExpenseList expenses={expenses} onDelete={handleDelete} category={category} onCategory={setCategory} />
+      )}
+
+      {toast && (
+        <div className="toast glass" role="status">
+          <span>{toast.text}</span>
+          {toast.undo && (
+            <button className="toast-undo" onClick={() => { const u = toast.undo; setToast(null); u(); }}>Undo</button>
+          )}
         </div>
-
-        {loading ? (
-          <p className="empty-state">Loading your expenses...</p>
-        ) : (
-          <ExpenseList expenses={expenses} onDelete={handleDelete} />
-        )}
-      </main>
+      )}
     </div>
   );
 };

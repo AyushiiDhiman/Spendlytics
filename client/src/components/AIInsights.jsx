@@ -1,11 +1,29 @@
-import { useState } from "react";
-import { aiAPI } from "../services/api";
+import { useEffect, useState } from "react";
+import { aiAPI, errorMessage } from "../services/api";
+import GlassCard from "./GlassCard";
 
-const AIInsights = () => {
+// Reveals text word by word.
+const Typewriter = ({ text }) => {
+  const [n, setN] = useState(0);
+  const words = text.split(" ");
+  useEffect(() => {
+    setN(0);
+    const id = setInterval(() => setN((c) => (c >= words.length ? c : c + 1)), 45);
+    return () => clearInterval(id);
+  }, [text]);
+  return <p className="insight-text">{words.slice(0, n).join(" ")}<span className="caret" /></p>;
+};
+
+const AIInsights = ({ refreshKey }) => {
   const [insight, setInsight] = useState("");
   const [source, setSource] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  // Data changed since the last insight -> mark it stale.
+  useEffect(() => {
+    setInsight("");
+  }, [refreshKey]);
 
   const fetchInsight = async () => {
     setLoading(true);
@@ -15,30 +33,30 @@ const AIInsights = () => {
       setInsight(data.insight);
       setSource(data.source);
     } catch (err) {
-      setError(err.response?.data?.message || "Could not generate insight right now.");
+      setError(errorMessage(err, "Could not generate insight right now."));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="insight-card">
-      <div className="insight-label">AI Insight</div>
+    <GlassCard className="insight">
+      <div className="insight-head">
+        <span className="pill">✨ AI Insight</span>
+        <button className="btn btn-glass" onClick={fetchInsight} disabled={loading}>
+          {loading ? "Analyzing…" : insight ? "Refresh" : "Generate insight"}
+        </button>
+      </div>
       {insight ? (
-        <p style={{ margin: 0, lineHeight: 1.5 }}>{insight}</p>
+        <Typewriter text={insight} />
       ) : (
-        <p style={{ margin: 0, color: "#a9a89d" }}>Generate a quick read on your spending patterns.</p>
+        <p className="muted">Get a quick read on your spending patterns.</p>
       )}
-      {error && <p className="error-text" style={{ marginTop: 8 }}>{error}</p>}
-      <button className="btn-ghost" style={{ marginTop: 14 }} onClick={fetchInsight} disabled={loading}>
-        {loading ? "Analyzing..." : insight ? "Refresh insight" : "Generate insight"}
-      </button>
-      {source === "fallback" && (
-        <p style={{ marginTop: 8, fontSize: "0.72rem", color: "#8b8a80" }}>
-          Running on rule-based fallback — add an OPENAI_API_KEY on the server for richer AI insights.
-        </p>
+      {error && <p className="error-text">{error}</p>}
+      {source === "fallback" && insight && (
+        <p className="hint">Rule-based summary. Add GEMINI_API_KEY on the server for richer AI insights.</p>
       )}
-    </div>
+    </GlassCard>
   );
 };
 
